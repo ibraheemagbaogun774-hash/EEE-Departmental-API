@@ -1,0 +1,5 @@
+node_modules/
+.env
+src/createExecutive.js
+src/test-db.js
+src/test-email.js
