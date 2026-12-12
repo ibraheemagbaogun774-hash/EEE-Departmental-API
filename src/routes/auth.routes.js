@@ -15,9 +15,9 @@ const router = express.Router();
  * @swagger
  * /api/v1/auth/register:
  *   post:
- *     summary: Register a new student
+ *     summary: Register a student or executive
  *     tags: [Authentication]
- *     description: Creates a student account. Public registration automatically assigns the student role.
+ *     description: Public registration creates student accounts by default. A valid executive invitation code is required to register as an executive.
  *     requestBody:
  *       required: true
  *       content:
@@ -49,11 +49,16 @@ const router = express.Router();
  *                 type: string
  *                 enum: [100L, 200L, 300L, 400L, 500L]
  *                 example: 300L
+ *               executiveInviteCode:
+ *                 type: string
+ *                 description: Required only for executive registration. Must match the configured invitation code.
  *     responses:
  *       201:
- *         description: Student registered successfully
+ *         description: Account registered successfully
  *       400:
  *         description: Invalid or missing registration details
+ *       403:
+ *         description: Invalid executive invitation code
  *       409:
  *         description: Email or matric number already exists
  *       500:
@@ -72,7 +77,7 @@ router.post(
  *   post:
  *     summary: Login to an account
  *     tags: [Authentication]
- *     description: Authenticates a user and returns a JWT access token.
+ *     description: Authenticates a student or executive and returns a JWT access token.
  *     requestBody:
  *       required: true
  *       content:

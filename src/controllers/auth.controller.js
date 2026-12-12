@@ -1,9 +1,10 @@
 
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
+import { timingSafeEqual } from 'node:crypto';
 import { User } from '../models/index.js';
 
-// STUDENT REGISTRATION
+// STUDENT AND EXECUTIVE REGISTRATION
 export const register = async (req, res) => {
   try {
     const {
@@ -12,6 +13,7 @@ export const register = async (req, res) => {
       password,
       matricNumber,
       level,
+      executiveInviteCode,
     } = req.body;
 
     // Check required fields
@@ -27,14 +29,47 @@ export const register = async (req, res) => {
       });
     }
 
+    // Determine account role
+    let role = 'student';
+
+    // Executive registration requires a valid invitation code
+    if (Object.hasOwn(req.body, 'executiveInviteCode')) {
+      const storedCode = process.env.EXECUTIVE_INVITE_CODE;
+
+      if (!storedCode) {
+        return res.status(500).json({
+          message: 'Executive registration is not configured.',
+        });
+      }
+
+      if (typeof executiveInviteCode !== 'string') {
+        return res.status(403).json({
+          message: 'Invalid executive invitation code.',
+        });
+      }
+
+      const providedBuffer = Buffer.from(executiveInviteCode);
+      const storedBuffer = Buffer.from(storedCode);
+
+      const isValidCode =
+        providedBuffer.length === storedBuffer.length &&
+        timingSafeEqual(providedBuffer, storedBuffer);
+
+      if (!isValidCode) {
+        return res.status(403).json({
+          message: 'Invalid executive invitation code.',
+        });
+      }
+
+      role = 'executive';
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
     const normalizedMatric = matricNumber.trim();
 
-    // Check whether email or matric number already exists
+    // Check whether email already exists
     const existingUser = await User.findOne({
-      where: {
-        email: normalizedEmail,
-      },
+      where: { email: normalizedEmail },
     });
 
     if (existingUser) {
@@ -43,10 +78,9 @@ export const register = async (req, res) => {
       });
     }
 
+    // Check whether matric number already exists
     const existingMatric = await User.findOne({
-      where: {
-        matricNumber: normalizedMatric,
-      },
+      where: { matricNumber: normalizedMatric },
     });
 
     if (existingMatric) {
@@ -58,14 +92,14 @@ export const register = async (req, res) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create student account
+    // Create account with the verified role
     const user = await User.create({
       fullName: fullName.trim(),
       email: normalizedEmail,
       password: hashedPassword,
       matricNumber: normalizedMatric,
       level,
-      role: 'student',
+      role,
     });
 
     return res.status(201).json({
