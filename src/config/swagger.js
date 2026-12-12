@@ -13,11 +13,11 @@ const options = {
     },
 
     servers: [
-      {
-        url: 'http://localhost:3000',
-        description: 'Local development server',
-      },
-    ],
+  {
+    url: 'https://eee-departmental-api.onrender.com',
+    description: 'Production server',
+  },
+],
 
     components: {
       securitySchemes: {
