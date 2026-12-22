@@ -1,5 +1,6 @@
 
 import express from 'express';
+import { uploadResource } from '../middleware/upload.middleware.js';
 
 import {
   submitResource,
@@ -227,9 +228,8 @@ const router = express.Router();
 router.post(
   '/',
   protect,
-  authorizeRoles('student'),
-  resourceValidation,
-  validateRequest,
+  authorizeRoles('student', 'executive'),
+  uploadResource,
   submitResource
 );
 

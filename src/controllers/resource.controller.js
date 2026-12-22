@@ -1,9 +1,34 @@
 
 import { Op } from 'sequelize';
+import { randomUUID } from 'crypto';
 import { Resource } from '../models/index.js';
+import supabase from '../config/supabase.js';
+
+const BUCKET = 'eee-resources';
+const SIGNED_URL_EXPIRY = 3600;
+
+// Generate a temporary download URL for a private resource
+const addDownloadUrl = async (resource) => {
+  const data = resource.toJSON
+    ? resource.toJSON()
+    : { ...resource };
+
+  const { data: signed, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(data.fileUrl, SIGNED_URL_EXPIRY);
+
+  if (error) throw error;
+
+  return {
+    ...data,
+    downloadUrl: signed.signedUrl,
+  };
+};
 
 // STUDENT: Submit a resource
 export const submitResource = async (req, res) => {
+  let uploadedPath;
+
   try {
     const {
       title,
@@ -11,14 +36,25 @@ export const submitResource = async (req, res) => {
       level,
       category,
       description,
-      fileUrl,
     } = req.body;
 
-    if (!title || !courseCode || !level || !category || !fileUrl) {
+    if (!title || !courseCode || !level || !category || !req.file) {
       return res.status(400).json({
-        message: 'Please provide all required resource details.',
+        message: 'Please provide all required details and attach a file.',
       });
     }
+
+    const safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    uploadedPath = `${req.user.id}/${randomUUID()}-${safeName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET)
+      .upload(uploadedPath, req.file.buffer, {
+        contentType: req.file.mimetype,
+        upsert: false,
+      });
+
+    if (uploadError) throw uploadError;
 
     const resource = await Resource.create({
       title: title.trim(),
@@ -26,25 +62,28 @@ export const submitResource = async (req, res) => {
       level,
       category,
       description,
-      fileUrl,
+      fileUrl: uploadedPath,
       uploadedBy: req.user.id,
       status: 'pending',
     });
 
     return res.status(201).json({
       message: 'Resource submitted successfully. Awaiting executive approval.',
-      resource,
+      resource: await addDownloadUrl(resource),
     });
   } catch (error) {
     console.error('Resource submission error:', error);
+
+    // Remove uploaded file if database creation failed
+    if (uploadedPath) {
+      await supabase.storage.from(BUCKET).remove([uploadedPath]);
+    }
+
     return res.status(500).json({
       message: 'Unable to submit resource.',
     });
   }
 };
-
-
-// AUTHENTICATED USERS: View approved resources
 
 // AUTHENTICATED USERS: View approved resources
 export const getApprovedResources = async (req, res) => {
@@ -58,26 +97,15 @@ export const getApprovedResources = async (req, res) => {
       limit = 10,
     } = req.query;
 
-    // Validate pagination values
     const currentPage = Math.max(1, parseInt(page, 10) || 1);
     const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
-
-    // Calculate how many records to skip
     const offset = (currentPage - 1) * pageSize;
 
     const where = { status: 'approved' };
 
-    if (courseCode) {
-      where.courseCode = courseCode.toUpperCase();
-    }
-
-    if (level) {
-      where.level = level;
-    }
-
-    if (category) {
-      where.category = category;
-    }
+    if (courseCode) where.courseCode = courseCode.toUpperCase();
+    if (level) where.level = level;
+    if (category) where.category = category;
 
     if (search) {
       where[Op.or] = [
@@ -86,12 +114,14 @@ export const getApprovedResources = async (req, res) => {
       ];
     }
 
-    const { count, rows: resources } = await Resource.findAndCountAll({
+    const { count, rows } = await Resource.findAndCountAll({
       where,
       order: [['createdAt', 'DESC']],
       limit: pageSize,
       offset,
     });
+
+    const resources = await Promise.all(rows.map(addDownloadUrl));
 
     return res.status(200).json({
       count,
@@ -108,9 +138,6 @@ export const getApprovedResources = async (req, res) => {
   }
 };
 
-
-// EXECUTIVES: View pending submissions
-
 // EXECUTIVES: View pending submissions
 export const getPendingResources = async (req, res) => {
   try {
@@ -120,12 +147,14 @@ export const getPendingResources = async (req, res) => {
     const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
     const offset = (currentPage - 1) * pageSize;
 
-    const { count, rows: resources } = await Resource.findAndCountAll({
+    const { count, rows } = await Resource.findAndCountAll({
       where: { status: 'pending' },
       order: [['createdAt', 'ASC']],
       limit: pageSize,
       offset,
     });
+
+    const resources = await Promise.all(rows.map(addDownloadUrl));
 
     return res.status(200).json({
       count,
@@ -141,7 +170,6 @@ export const getPendingResources = async (req, res) => {
     });
   }
 };
-
 
 // EXECUTIVES: Approve or reject a resource
 export const reviewResource = async (req, res) => {
@@ -177,7 +205,7 @@ export const reviewResource = async (req, res) => {
 
     return res.status(200).json({
       message: `Resource ${status} successfully.`,
-      resource,
+      resource: await addDownloadUrl(resource),
     });
   } catch (error) {
     console.error('Resource review error:', error);
@@ -187,12 +215,10 @@ export const reviewResource = async (req, res) => {
   }
 };
 
-
 // EXECUTIVES: Delete a resource
 export const deleteResource = async (req, res) => {
   try {
     const { id } = req.params;
-
     const resource = await Resource.findByPk(id);
 
     if (!resource) {
@@ -201,7 +227,17 @@ export const deleteResource = async (req, res) => {
       });
     }
 
+    const filePath = resource.fileUrl;
+
     await resource.destroy();
+
+    const { error } = await supabase.storage
+      .from(BUCKET)
+      .remove([filePath]);
+
+    if (error) {
+      console.error('Storage file deletion error:', error);
+    }
 
     return res.status(200).json({
       message: 'Resource deleted successfully.',
