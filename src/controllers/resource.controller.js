@@ -126,24 +126,27 @@ const addDownloadUrl = async (resource) => {
     ? resource.toJSON()
     : { ...resource };
 
-  const { data: signed, error } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(data.fileUrl, SIGNED_URL_EXPIRY);
+  try {
+    const { data: signed, error } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrl(data.fileUrl, SIGNED_URL_EXPIRY);
 
-  if (error) {
+    if (error) throw error;
+
+    return {
+      ...data,
+      downloadUrl: signed.signedUrl,
+      fileMissing: false,
+    };
+  } catch (error) {
     console.error('SIGNED URL ERROR:', data.fileUrl, error);
+
     return {
       ...data,
       downloadUrl: null,
       fileMissing: true,
     };
   }
-
-  return {
-    ...data,
-    downloadUrl: signed.signedUrl,
-    fileMissing: false,
-  };
 };
 // EXECUTIVES: Approve or reject a resource
 export const reviewResource = async (req, res) => {
