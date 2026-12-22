@@ -7,24 +7,6 @@ import supabase from '../config/supabase.js';
 const BUCKET = 'eee-resources';
 const SIGNED_URL_EXPIRY = 3600;
 
-// Generate a temporary download URL for a private resource
-const addDownloadUrl = async (resource) => {
-  const data = resource.toJSON
-    ? resource.toJSON()
-    : { ...resource };
-
-  const { data: signed, error } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(data.fileUrl, SIGNED_URL_EXPIRY);
-
-  if (error) throw error;
-
-  return {
-    ...data,
-    downloadUrl: signed.signedUrl,
-  };
-};
-
 // STUDENT: Submit a resource
 export const submitResource = async (req, res) => {
   let uploadedPath;
@@ -139,38 +121,30 @@ export const getApprovedResources = async (req, res) => {
 };
 
 // EXECUTIVES: View pending submissions
-export const getPendingResources = async (req, res) => {
-  try {
-    const { page = 1, limit = 10 } = req.query;
+const addDownloadUrl = async (resource) => {
+  const data = resource.toJSON
+    ? resource.toJSON()
+    : { ...resource };
 
-    const currentPage = Math.max(1, parseInt(page, 10) || 1);
-    const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
-    const offset = (currentPage - 1) * pageSize;
+  const { data: signed, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(data.fileUrl, SIGNED_URL_EXPIRY);
 
-    const { count, rows } = await Resource.findAndCountAll({
-      where: { status: 'pending' },
-      order: [['createdAt', 'ASC']],
-      limit: pageSize,
-      offset,
-    });
-
-    const resources = await Promise.all(rows.map(addDownloadUrl));
-
-    return res.status(200).json({
-      count,
-      currentPage,
-      totalPages: Math.ceil(count / pageSize),
-      pageSize,
-      resources,
-    });
-  } catch (error) {
-    console.error('Pending resources error:', error);
-    return res.status(500).json({
-      message: 'Unable to retrieve pending resources.',
-    });
+  if (error) {
+    console.error('SIGNED URL ERROR:', data.fileUrl, error);
+    return {
+      ...data,
+      downloadUrl: null,
+      fileMissing: true,
+    };
   }
-};
 
+  return {
+    ...data,
+    downloadUrl: signed.signedUrl,
+    fileMissing: false,
+  };
+};
 // EXECUTIVES: Approve or reject a resource
 export const reviewResource = async (req, res) => {
   try {
