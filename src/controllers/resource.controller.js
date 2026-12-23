@@ -121,6 +121,39 @@ export const getApprovedResources = async (req, res) => {
 };
 
 // EXECUTIVES: View pending submissions
+export const getPendingResources = async (req, res) => {
+  try {
+    const { page = 1, limit = 10 } = req.query;
+
+    const currentPage = Math.max(1, parseInt(page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
+    const offset = (currentPage - 1) * pageSize;
+
+    const { count, rows } = await Resource.findAndCountAll({
+      where: { status: 'pending' },
+      order: [['createdAt', 'ASC']],
+      limit: pageSize,
+      offset,
+    });
+
+    const resources = await Promise.all(rows.map(addDownloadUrl));
+
+    return res.status(200).json({
+      count,
+      currentPage,
+      totalPages: Math.ceil(count / pageSize),
+      pageSize,
+      resources,
+    });
+  } catch (error) {
+    console.error('Pending resources error:', error);
+    return res.status(500).json({
+      message: 'Unable to retrieve pending resources.',
+    });
+  }
+};
+
+// Generate a temporary download URL for a private resource
 const addDownloadUrl = async (resource) => {
   const data = resource.toJSON
     ? resource.toJSON()
