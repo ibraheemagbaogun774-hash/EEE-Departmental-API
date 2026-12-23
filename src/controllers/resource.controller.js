@@ -159,6 +159,17 @@ const addDownloadUrl = async (resource) => {
     : { ...resource };
 
   try {
+    const folder = data.fileUrl.split('/')[0];
+    const filename = data.fileUrl.split('/').slice(1).join('/');
+
+    const { data: files, error: listError } = await supabase.storage
+      .from(BUCKET)
+      .list(folder, { search: filename });
+
+    console.log('FILE PATH:', data.fileUrl);
+    console.log('STORAGE FILE CHECK:', files);
+    console.log('STORAGE LIST ERROR:', listError);
+
     const { data: signed, error } = await supabase.storage
       .from(BUCKET)
       .createSignedUrl(data.fileUrl, SIGNED_URL_EXPIRY);
