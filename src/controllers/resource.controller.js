@@ -163,8 +163,8 @@ const addDownloadUrl = async (resource) => {
     const filename = data.fileUrl.split('/').slice(1).join('/');
 
     const { data: files, error: listError } = await supabase.storage
-      .from(BUCKET)
-      .list(folder, { search: filename });
+  .from(BUCKET)
+  .list(folder);
 
     console.log('FILE PATH:', data.fileUrl);
     console.log('STORAGE FILE CHECK:', files);
