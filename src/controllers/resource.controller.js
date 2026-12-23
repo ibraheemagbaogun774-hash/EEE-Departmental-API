@@ -26,17 +26,16 @@ export const submitResource = async (req, res) => {
       });
     }
 
-    const safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-    uploadedPath = `${req.user.id}/${randomUUID()}-${safeName}`;
+    const { data: uploadedFile, error: uploadError } = await supabase.storage
+  .from(BUCKET)
+  .upload(uploadedPath, req.file.buffer, {
+    contentType: req.file.mimetype,
+    upsert: false,
+  });
 
-    const { error: uploadError } = await supabase.storage
-      .from(BUCKET)
-      .upload(uploadedPath, req.file.buffer, {
-        contentType: req.file.mimetype,
-        upsert: false,
-      });
+if (uploadError) throw uploadError;
 
-    if (uploadError) throw uploadError;
+uploadedPath = uploadedFile.path;
 
     const resource = await Resource.create({
       title: title.trim(),
